@@ -1,4 +1,5 @@
 import { match as _match } from './util.js'
+export { escapeHtml } from './attributes.js'
 
 export abstract class WebComponent extends window.HTMLElement {
     static TAG:string = ''

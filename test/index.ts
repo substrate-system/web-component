@@ -1,8 +1,15 @@
 import { test } from '@substrate-system/tapzero'
 import { waitFor, waitForText } from '@substrate-system/dom'
 import * as preact from 'preact'
-import { toAttributes } from '../src/util.js'
-import { WebComponent } from '../src/index.js'
+import {
+    toAttributes,
+    escapeHtml as escapeFromUtil
+} from '../src/util.js'
+import { escapeHtml } from '../src/attributes.js'
+import {
+    WebComponent,
+    escapeHtml as escapeFromIndex
+} from '../src/index.js'
 
 // Wildcard event support is an opt-in mixin, tested in ./wildcard.ts. Import it
 // so its tests are bundled (the test runner bundles this file as the entry).
@@ -162,6 +169,95 @@ test('.off removes a namespaced event listener', t => {
 test('to attributes', t => {
     const attrs = toAttributes({ hello: 'world', disabled: true })
     t.equal(attrs, 'hello="world" disabled')
+})
+
+/**
+ * Parse an attributes string the way a browser would, so tests check what
+ * the HTML means instead of the exact characters.
+ */
+function parseAttrs (attrs:string):HTMLElement {
+    const tpl = document.createElement('template')
+    tpl.innerHTML = `<div ${attrs}></div>`
+    return tpl.content.firstElementChild as HTMLElement
+}
+
+function attrNames (el:Element):string[] {
+    return el.getAttributeNames().sort()
+}
+
+test('toAttributes escapes a value so it cannot close the attribute', t => {
+    const value = 'x" onclick="alert(1)'
+    const el = parseAttrs(toAttributes({ title: value }))
+    t.equal(el.getAttribute('title'), value,
+        'should round-trip the original value')
+    t.deepEqual(attrNames(el), ['title'], 'should not inject an attribute')
+})
+
+test('toAttributes escapes &, <, > and \' in string values', t => {
+    const value = 'a & b <c> \'d\' &amp;'
+    const el = parseAttrs(toAttributes({ title: value }))
+    t.equal(el.getAttribute('title'), value,
+        'should round-trip the original value')
+})
+
+test('toAttributes escapes each item of an array value', t => {
+    const el = parseAttrs(toAttributes({
+        class: ['a"', 'b<c', '&amp;'],
+        id: 'x'
+    }))
+    t.equal(el.getAttribute('class'), 'a" b<c &amp;',
+        'should round-trip each array item')
+    t.deepEqual(attrNames(el), ['class', 'id'],
+        'should not inject an attribute')
+})
+
+test('toAttributes keeps 0', t => {
+    const el = parseAttrs(toAttributes({ tabindex: 0, 'data-n': -0 }))
+    t.equal(el.getAttribute('tabindex'), '0', 'should keep tabindex="0"')
+    t.equal(el.getAttribute('data-n'), '0', 'should keep -0 as "0"')
+})
+
+test('toAttributes handles booleans, null, undefined and \'\'', t => {
+    const el = parseAttrs(toAttributes({
+        disabled: true,
+        hidden: false,
+        a: null,
+        b: undefined,
+        c: '',
+        d: 'ok'
+    }))
+    t.deepEqual(attrNames(el), ['d', 'disabled'],
+        'should keep true and strings, omit the rest')
+    t.equal(el.getAttribute('disabled'), '',
+        'true should produce a bare attribute')
+})
+
+test('toAttributes output has no stray whitespace', t => {
+    const str = toAttributes({ class: ['a', 'b'] })
+    t.equal(str, str.trim(), 'should not start or end with a space')
+})
+
+test('escapeHtml is exported from the package and subpaths', t => {
+    t.equal(typeof escapeHtml, 'function', 'from the attributes module')
+    t.equal(escapeFromIndex, escapeHtml, 'from the package entry')
+    t.equal(escapeFromUtil, escapeHtml, 'from the util module')
+})
+
+test('escapeHtml makes text safe as element content', t => {
+    const text = '<img src=x onerror="alert(1)"> & \'q\''
+    const div = document.createElement('div')
+    div.innerHTML = escapeHtml(text)
+    t.equal(div.textContent, text, 'should round-trip as text')
+    t.equal(div.children.length, 0, 'should not create elements')
+})
+
+test('escapeHtml makes text safe in quoted attributes', t => {
+    const text = 'it\'s "quoted" & <b>'
+    const single = parseAttrs(`title='${escapeHtml(text)}'`)
+    const double = parseAttrs(`title="${escapeHtml(text)}"`)
+    t.equal(single.getAttribute('title'), text, 'single-quoted attribute')
+    t.equal(double.getAttribute('title'), text, 'double-quoted attribute')
+    t.deepEqual(attrNames(single), ['title'], 'should not inject attributes')
 })
 
 test('emit an event without namespacing', t => {

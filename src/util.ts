@@ -1,4 +1,4 @@
-export { toAttributes } from './attributes.js'
+export { toAttributes, escapeHtml } from './attributes.js'
 
 /**
  * Check if the given tag name has been registered.

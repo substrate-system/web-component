@@ -71,6 +71,7 @@ This extends the native `HTMLElement`, and adds
   * [`/attributes`](#attributes)
     + [`Attrs`](#attrs)
     + [`toAttributes(attrs:Attrs):string`](#toattributesattrsattrsstring)
+    + [`escapeHtml(value:string):string`](#escapehtmlvaluestringstring)
 - [Develop](#develop)
 - [Test](#test)
 - [See also](#see-also)
@@ -793,8 +794,13 @@ function define (name:string, element:CustomElementConstructor) {
 Utilities for working with HTML attributes.
 
 ```js
-import { toAttributes } from '@substrate-system/web-component/attributes'
+import {
+    toAttributes,
+    escapeHtml
+} from '@substrate-system/web-component/attributes'
 ```
+
+These work without a DOM, so you can use them for server-side rendering.
 
 #### `Attrs`
 
@@ -807,9 +813,16 @@ type Attrs = Record<string,
 
 #### `toAttributes(attrs:Attrs):string`
 
-Transform an object into an HTML attributes string. Keys with falsy values
-(`undefined`, `null`, `false`, `0`, `''`) are omitted. Boolean `true`
-produces a bare attribute name. Arrays are joined with spaces.
+Transform an object into an HTML attributes string.
+
+* Values are escaped with [`escapeHtml`](#escapehtmlvaluestringstring), so
+  a value cannot break out of its attribute. Pass raw values, not values
+  you have already escaped, or they will be escaped twice.
+* Boolean `true` produces a bare attribute name.
+* `false`, `null`, `undefined` and `''` omit the attribute.
+* Other values are kept, including `0`, so `{ tabindex: 0 }` gives
+  `tabindex="0"`.
+* Each item in an array is escaped, then the items are joined with spaces.
 
 ```ts
 function toAttributes (attrs:Attrs):string
@@ -826,8 +839,31 @@ toAttributes({ class: 'foo bar', disabled: true })
 toAttributes({ class: ['foo', 'bar'], hidden: false })
 // => 'class="foo bar"'
 
-toAttributes({ id: 'my-el', tabindex: 1 })
-// => 'id="my-el" tabindex="1"'
+toAttributes({ id: 'my-el', tabindex: 0 })
+// => 'id="my-el" tabindex="0"'
+
+toAttributes({ title: 'say "hi"' })
+// => 'title="say &quot;hi&quot;"'
+```
+
+#### `escapeHtml(value:string):string`
+
+Escape `&`, `<`, `>`, `"` and `'`. The result is safe to use as element
+text content or as a single- or double-quoted attribute value. Use it in
+server-side render functions for any text that comes from user input.
+
+This is also exported from the package root and from `/util`.
+
+```ts
+function escapeHtml (value:string):string
+```
+
+##### example
+
+```js
+import { escapeHtml } from '@substrate-system/web-component/attributes'
+
+const html = `<p>${escapeHtml(userInput)}</p>`
 ```
 
 ---------------------------------------------------------------------
